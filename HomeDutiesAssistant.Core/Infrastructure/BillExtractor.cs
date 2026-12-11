@@ -17,6 +17,9 @@ public sealed class BillExtractor : IDisposable
                                         category, title, provider, amount, currency, dueDate, frequency, notes.
                                         amount is the TOTAL amount due for the whole bill (the grand total / "do zapłaty" /
                                         "razem" / "suma"), NOT a single line item, sub-charge, or per-unit price.
+                                        amount is a JSON number, NOT a string: no quotes, no currency symbol or code,
+                                        no thousands separators, and a dot as the decimal separator
+                                        (e.g. "1 517,11 zł" -> 1517.11, "$1,234.56" -> 1234.56).
                                         category and title describe the ENTIRE bill (its type and billing period), NOT one
                                         line item from it.
                                         currency is the 3-letter ISO 4217 code — normalize any symbol or local spelling to it
@@ -99,13 +102,38 @@ public sealed class BillExtractor : IDisposable
     {
         var start = output.IndexOf('{');
         var end = output.LastIndexOf('}');
-        if (start < 0 || end <= start)
+        if (start < 0)
             throw new InvalidOperationException("The model did not return JSON.");
 
-        var json = output[start..end];
-        return JsonSerializer.Deserialize<Models.Duty>(json, _serializerOptions )
-               ?? new Models.Duty();
+        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(output[start..end]));
+        var bill = JsonSerializer.Deserialize<ExtractedBill>(ref reader, _serializerOptions)
+                   ?? throw new InvalidOperationException("The model did not return JSON.");
+
+        return new Models.Duty
+        {
+            Category = bill.Category ?? "",
+            Title = bill.Title ?? "",
+            Provider = bill.Provider,
+            // Parsed here, not by a converter: the number format depends on the currency.
+            Amount = AmountParser.Parse(bill.Amount, bill.Currency),
+            Currency = bill.Currency,
+            DueDate = bill.DueDate,
+            Frequency = bill.Frequency,
+            Notes = bill.Notes,
+        };
     }
+
+    // The model's raw answer. Amount stays a JsonElement because the model sometimes
+    // writes it as a string ("1 517,11") instead of a JSON number.
+    private sealed record ExtractedBill(
+        string? Category,
+        string? Title,
+        string? Provider,
+        JsonElement Amount,
+        string? Currency,
+        DateOnly? DueDate,
+        string? Frequency,
+        string? Notes);
 
     public void Dispose()
     {
