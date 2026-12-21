@@ -58,3 +58,8 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# deploy/deploy.sh: last successful deploy on the VPS
+.deployed-tag
+# local-only deploy notes (hosting details stay private)
+deploy/README.md

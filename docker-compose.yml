@@ -28,6 +28,9 @@ services:
       retries: 5
 
   web:
+    # Production pulls the image CI pushed to GHCR (WEB_TAG = commit SHA, set by
+    # deploy/deploy.sh). Locally `docker compose up -d --build` still builds it.
+    image: ghcr.io/macoutlook/homedutiesassistant-web:${WEB_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -55,9 +58,12 @@ services:
       # image. Absolute path -> BillExtractor uses it verbatim. Remove this and
       # the mount to fall back to raw-text-into-Notes on PDF import.
       Onnx__ModelPath: /models/phi4
-      # SMTP password for email confirmation (secret -> keep in .env, never commit).
-      # Optional: leave SMTP_PASSWORD unset for admin-approval mode. The non-secret
-      # SMTP settings (Host/User/From/Port) live in appsettings.json.
+      # SMTP for email confirmation — all from .env, never committed. Optional:
+      # leave SMTP_HOST unset for admin-approval mode (the app keys the mode off
+      # Smtp:Host). Only the port lives in appsettings.json.
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__User: ${SMTP_USER:-}
+      Smtp__From: ${SMTP_FROM:-}
       Smtp__Password: ${SMTP_PASSWORD:-}
       # Web Push (VAPID) — optional; generate with `dotnet run tools/generate-vapid-keys.cs`
       # and put the values in .env. Leave unset to disable push reminders. When the keys
